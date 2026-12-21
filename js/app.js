@@ -112,6 +112,18 @@ function initChartDefaults() {
     if (!Chart.defaults.scale.ticks) Chart.defaults.scale.ticks = {};
     Chart.defaults.scale.ticks.padding = 8;
   }
+
+  // Register ChartDataLabels plugin if available
+  if (typeof ChartDataLabels !== 'undefined') {
+    try {
+      Chart.register(ChartDataLabels);
+      if (Chart.defaults.plugins) {
+        Chart.defaults.plugins.datalabels = { display: false };
+      }
+    } catch (e) {
+      console.warn('[Chart] Error registering ChartDataLabels:', e);
+    }
+  }
 }
 
 // ============ Navigation ============
@@ -484,40 +496,161 @@ function getSidebarHTML(activePage) {
   `;
 }
 
+// ============ Data Labels Helper ============
+function getBarDataLabelsConfig(isVertical = true) {
+  if (typeof ChartDataLabels === 'undefined') return { display: false };
+  if (isVertical) {
+    return {
+      display: function(ctx) {
+        const val = ctx.dataset.data[ctx.dataIndex];
+        return val !== null && val !== undefined && Number(val) > 0;
+      },
+      anchor: 'end',
+      align: function(ctx) {
+        const count = ctx.chart.data && ctx.chart.data.labels ? ctx.chart.data.labels.length : 0;
+        return count > 20 ? 'end' : 'top';
+      },
+      offset: function(ctx) {
+        const count = ctx.chart.data && ctx.chart.data.labels ? ctx.chart.data.labels.length : 0;
+        return count > 20 ? 4 : 2;
+      },
+      color: '#334155',
+      font: function(ctx) {
+        const count = ctx.chart.data && ctx.chart.data.labels ? ctx.chart.data.labels.length : 0;
+        return {
+          family: "'Inter', sans-serif",
+          size: count > 30 ? 9 : (count > 15 ? 10 : 11),
+          weight: '600',
+        };
+      },
+      rotation: function(ctx) {
+        const count = ctx.chart.data && ctx.chart.data.labels ? ctx.chart.data.labels.length : 0;
+        return count > 20 ? -45 : 0;
+      },
+      formatter: function(val) {
+        return formatNumberFull(val);
+      },
+      clip: false,
+    };
+  } else {
+    return {
+      display: function(ctx) {
+        const val = ctx.dataset.data[ctx.dataIndex];
+        return val !== null && val !== undefined && Number(val) > 0;
+      },
+      anchor: 'end',
+      align: 'right',
+      offset: 6,
+      color: '#1e293b',
+      font: {
+        family: "'Inter', sans-serif",
+        size: 11,
+        weight: '600',
+      },
+      formatter: function(val) {
+        return formatNumberFull(val);
+      },
+      clip: false,
+    };
+  }
+}
+
+function getDoughnutDataLabelsConfig() {
+  if (typeof ChartDataLabels === 'undefined') return { display: false };
+  return {
+    display: function(ctx) {
+      const val = ctx.dataset.data[ctx.dataIndex];
+      if (val === null || val === undefined || Number(val) <= 0) return false;
+      const total = ctx.dataset.data.reduce((sum, d) => sum + (Number(d) || 0), 0);
+      if (!total) return false;
+      const pct = (Number(val) / total) * 100;
+      return pct >= 4;
+    },
+    anchor: 'center',
+    align: 'center',
+    color: '#ffffff',
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowBlur: 3,
+    font: {
+      family: "'Inter', sans-serif",
+      size: 11,
+      weight: '700',
+    },
+    formatter: function(val, ctx) {
+      const total = ctx.dataset.data.reduce((sum, d) => sum + (Number(d) || 0), 0);
+      const pct = total > 0 ? Math.round((Number(val) / total) * 100) : 0;
+      return [formatNumberFull(val), '(' + pct + '%)'];
+    },
+    clip: false,
+  };
+}
+
 // ============ Create Chart Helper ============
 function createBarChart(ctx, labels, datasets, options = {}) {
+  const defaultPlugins = {
+    legend: {
+      display: datasets.length > 1,
+      position: 'top',
+    },
+    datalabels: getBarDataLabelsConfig(true),
+  };
+  const mergedPlugins = {
+    ...defaultPlugins,
+    ...(options.plugins || {}),
+    datalabels: (options.plugins && options.plugins.datalabels !== undefined)
+      ? options.plugins.datalabels
+      : defaultPlugins.datalabels,
+  };
+
+  const mergedScales = {
+    y: {
+      beginAtZero: true,
+      grace: '12%',
+      ticks: {
+        callback: (val) => formatNumber(val),
+      },
+      ...(options.scales && options.scales.y ? options.scales.y : {}),
+    },
+    x: {
+      ticks: {
+        maxRotation: 45,
+        minRotation: 0,
+      },
+      ...(options.scales && options.scales.x ? options.scales.x : {}),
+    },
+    ...(options.scales || {}),
+  };
+
   return new Chart(ctx, {
     type: 'bar',
     data: { labels, datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          display: datasets.length > 1,
-          position: 'top',
-        },
-      },
-      scales: {
-        y: {
-          beginAtZero: true,
-          ticks: {
-            callback: (val) => formatNumber(val),
-          },
-        },
-        x: {
-          ticks: {
-            maxRotation: 45,
-            minRotation: 0,
-          },
-        },
+      layout: {
+        padding: { top: 18, bottom: 4, left: 4, right: 4 },
+        ...(options.layout || {}),
       },
       ...options,
+      plugins: mergedPlugins,
+      scales: mergedScales,
     },
   });
 }
 
-function createHorizontalBarChart(ctx, labels, data, color) {
+function createHorizontalBarChart(ctx, labels, data, color, options = {}) {
+  const defaultPlugins = {
+    legend: { display: false },
+    datalabels: getBarDataLabelsConfig(false),
+  };
+  const mergedPlugins = {
+    ...defaultPlugins,
+    ...(options.plugins || {}),
+    datalabels: (options.plugins && options.plugins.datalabels !== undefined)
+      ? options.plugins.datalabels
+      : defaultPlugins.datalabels,
+  };
+
   return new Chart(ctx, {
     type: 'bar',
     data: {
@@ -534,15 +667,19 @@ function createHorizontalBarChart(ctx, labels, data, color) {
       indexAxis: 'y',
       responsive: true,
       maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
+      layout: {
+        padding: { right: 36, top: 4, bottom: 4 },
+        ...(options.layout || {}),
       },
+      plugins: mergedPlugins,
       scales: {
         x: {
           beginAtZero: true,
+          grace: '15%',
           ticks: {
             callback: (val) => formatNumber(val),
           },
+          ...(options.scales && options.scales.x ? options.scales.x : {}),
         },
         y: {
           ticks: {
@@ -552,8 +689,11 @@ function createHorizontalBarChart(ctx, labels, data, color) {
               return label.length > 30 ? label.substr(0, 27) + '...' : label;
             },
           },
+          ...(options.scales && options.scales.y ? options.scales.y : {}),
         },
+        ...(options.scales || {}),
       },
+      ...options,
     },
   });
 }
@@ -594,7 +734,25 @@ function createLineChart(ctx, labels, datasets, options = {}) {
   });
 }
 
-function createDoughnutChart(ctx, labels, data, colors) {
+function createDoughnutChart(ctx, labels, data, colors, options = {}) {
+  const defaultPlugins = {
+    legend: {
+      position: 'bottom',
+      labels: {
+        padding: 20,
+        font: { size: 12 },
+      },
+    },
+    datalabels: getDoughnutDataLabelsConfig(),
+  };
+  const mergedPlugins = {
+    ...defaultPlugins,
+    ...(options.plugins || {}),
+    datalabels: (options.plugins && options.plugins.datalabels !== undefined)
+      ? options.plugins.datalabels
+      : defaultPlugins.datalabels,
+  };
+
   return new Chart(ctx, {
     type: 'doughnut',
     data: {
@@ -610,15 +768,8 @@ function createDoughnutChart(ctx, labels, data, colors) {
       responsive: true,
       maintainAspectRatio: false,
       cutout: '65%',
-      plugins: {
-        legend: {
-          position: 'bottom',
-          labels: {
-            padding: 20,
-            font: { size: 12 },
-          },
-        },
-      },
+      plugins: mergedPlugins,
+      ...options,
     },
   });
 }

@@ -204,9 +204,19 @@ function renderMonthlyChart(data) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
+      layout: {
+        padding: { top: 22, bottom: 4 },
+      },
+      plugins: {
+        legend: { display: false },
+        datalabels: getBarDataLabelsConfig(true),
+      },
       scales: {
-        y: { beginAtZero: true },
+        y: {
+          beginAtZero: true,
+          grace: '12%',
+          ticks: { callback: val => formatNumber(val) },
+        },
         x: { ticks: { maxRotation: 45 } },
       },
     },
