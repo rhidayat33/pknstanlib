@@ -44,7 +44,23 @@ async function fetchData(url, force = false) {
 
 function processRow(row) { return normalizeKTIRow(row); }
 function getProcessedData() {
-  if (!ktiProcessedCache) ktiProcessedCache = ktiRawData.map(processRow);
+  if (!ktiProcessedCache) {
+    // Urutkan kronologis (terlama -> terbaru); baris tanpa tanggal valid di awal
+    // agar halaman terakhir berakhir pada tanggal pemrosesan terbaru.
+    ktiProcessedCache = ktiRawData
+      .map((row, index) => {
+        const normalized = processRow(row);
+        const date = parseDate(normalized.timestamp);
+        return { normalized, dateMs: date ? date.getTime() : null, index };
+      })
+      .sort((a, b) => {
+        if (a.dateMs === null && b.dateMs === null) return a.index - b.index;
+        if (a.dateMs === null) return -1;
+        if (b.dateMs === null) return 1;
+        return a.dateMs - b.dateMs || a.index - b.index;
+      })
+      .map(item => item.normalized);
+  }
   return ktiProcessedCache;
 }
 function getFilteredData() {
