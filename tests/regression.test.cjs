@@ -234,3 +234,18 @@ test('KTI export omits inferred statuses and unavailable form fields', async () 
   assert.ok(csv.includes('"0"'));
   assert.ok(!/Status|Lolos|NIM|Judul/.test(csv));
 });
+
+test('KTI rows are sorted chronologically ascending with missing dates first and stable ties', () => {
+  const c = context(); c.load('similaritas-kti.js');
+  c.run(`ktiRawData = [
+    {timestamp:'2026-07-09T00:00:00Z',nama:'Jul A',similarity:10},
+    {timestamp:'2026-10-15T00:00:00Z',nama:'Okt',similarity:15},
+    {timestamp:'bad-date',nama:'NoDate 1',similarity:0},
+    {timestamp:'02/01/2025',nama:'Jan 2025',similarity:20},
+    {timestamp:'2026-07-09T00:00:00Z',nama:'Jul B',similarity:25},
+    {timestamp:'',nama:'NoDate 2',similarity:5},
+    {timestamp:'2026-07-02T00:00:00Z',nama:'Jul Awal',similarity:30}
+  ]`);
+  const sorted = Array.from(c.getProcessedData(), row => row.nama);
+  assert.deepEqual(sorted, ['NoDate 1', 'NoDate 2', 'Jan 2025', 'Jul Awal', 'Jul A', 'Jul B', 'Okt']);
+});
